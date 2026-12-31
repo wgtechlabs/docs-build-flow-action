@@ -9,7 +9,7 @@ Every input is optional. When you omit an input, `action.yml` passes its default
 
 `docs-path`, `source-dir`, `mdd-version`, and `base-path` are trimmed. `github-token` is not trimmed.
 
-The scripts also fall back to `docs`, `mdd`, and `0.3.0` when the matching variable is unset. An empty string stays empty.
+The scripts also fall back to `auto`, `docs`, `mdd`, and `0.3.3` when the matching variable is unset. An empty string stays empty.
 
 | Input | Empty value |
 | --- | --- |
@@ -17,17 +17,23 @@ The scripts also fall back to `docs`, `mdd`, and `0.3.0` when the matching varia
 | `base-path` | The automatic prefix below. A value that is only spaces takes the same path. |
 | `docs-path` | `docs-path must be a relative path such as mdd or docs.` |
 | `source-dir` | `source-dir must be a relative path such as mdd or docs.` |
-| `mdd-version` | `mdd-version must be a Docker tag such as 0.3.0.` |
+| `mdd-version` | `mdd-version must be a Docker tag such as 0.3.3.` |
 
 ## Inputs
 
 | Input | Default | Role |
 | --- | --- | --- |
+| `mode` | `auto` | Selects `auto`, `standalone`, or `merge` behavior. |
 | `github-token` | `${{ github.token }}` | Token for the Pages request and for the artifact list and download. |
 | `base-path` | Empty | Public prefix passed to MDD. Empty selects the prefix in [Base path](#base-path). |
 | `docs-path` | `docs` | Directory that receives the docs in workflow mode. |
 | `source-dir` | `mdd` | MDD folder inside the repository. |
-| `mdd-version` | `0.3.0` | Tag of the `wgtechlabs/mdd` image. |
+| `mdd-version` | `0.3.3` | Tag of the `wgtechlabs/mdd` image. |
+
+`auto` uses standalone only when no Pages site exists. If a site exists, it
+requires an artifact from this run and merges the docs. `standalone` always
+publishes docs as the whole site. `merge` requires an existing GitHub Actions
+Pages site and a same-run `github-pages` artifact.
 
 `scripts/resolve-pages.sh` also writes step outputs named `source-dir` and `mdd-version`. `action.yml` does not expose those two names. The action outputs are only the four names in [Outputs](#outputs).
 
@@ -56,13 +62,13 @@ In workflow mode the files are copied to this path under the site root. The outp
 
 The tag is 1 to 128 characters. It starts with a letter, a digit, or `_`. The remaining characters are letters, digits, `_`, `.`, or `-`.
 
-The image is always `wgtechlabs/mdd:` plus that tag. A slash, a colon, or a second path segment fails the tag check. `0.3.0/evil` stops with this text:
+The image is always `wgtechlabs/mdd:` plus that tag. A slash, a colon, or a second path segment fails the tag check. `0.3.3/evil` stops with this text:
 
 ```text
-mdd-version must be a Docker tag such as 0.3.0.
+mdd-version must be a Docker tag such as 0.3.3.
 ```
 
-The default tag builds `wgtechlabs/mdd:0.3.0`.
+The default tag builds `wgtechlabs/mdd:0.3.3`.
 
 ## Base path
 
@@ -141,7 +147,10 @@ These outputs are set when the action succeeds.
 | `docs-path` | The directory that received the docs. An empty string in standalone mode. |
 | `artifact-name` | `github-pages`. |
 
-`mode` is `standalone` when the Pages request returns HTTP 404. It is also `standalone` when the request returns HTTP 200, `build_type` is `workflow`, and this run has no `github-pages` artifact. It is `workflow` when that artifact exists. A legacy or unsupported site stops before outputs are written.
+The output `mode` is `standalone` when the input mode selects standalone or
+`auto` finds no Pages site. It is `workflow` when an existing Pages artifact
+was merged. In `auto`, an existing site without a same-run artifact fails.
+A legacy or unsupported site stops before outputs are written.
 
 ## Read an output
 

@@ -34,14 +34,14 @@ The host is `GITHUB_API_URL` when that variable is set. Otherwise the host is `h
 | HTTP status | Result |
 | --- | --- |
 | 404 | Mode `standalone`. The body is not parsed. |
-| 200 | The body must be JSON. `build_type` must be `workflow` or `legacy`. With `workflow`, the mode is `standalone` when this run has no `github-pages` artifact. |
+| 200 | The body must be JSON. `build_type` must be `workflow` or `legacy`. In `auto`, a workflow site requires a same-run `github-pages` artifact or resolution fails. |
 | 401 | Stop. `Cannot read GitHub Pages (HTTP 401). Grant this job pages: read.` |
 | 403 | Stop. `Cannot read GitHub Pages (HTTP 403). Grant this job pages: read.` |
 | Any other status | Stop. `GitHub Pages request failed with HTTP 500.` The number is the status GitHub returned. |
 
 On HTTP 200, invalid JSON stops with `GitHub Pages returned invalid JSON.`
 
-`build_type` `workflow` sets mode `workflow`. `build_type` `legacy` prints the three lines on [Requirements](../get-started/index.md#pages-source). Any other value, including a missing value, stops with `Unsupported GitHub Pages build type: unknown.` A present value replaces `unknown`.
+`mode: standalone` selects standalone explicitly. `mode: merge` requires a GitHub Actions Pages site and its same-run artifact. In `auto`, a missing Pages site selects standalone; an existing site must have an artifact and is merged. `build_type` `legacy` prints the three lines on [Requirements](../get-started/index.md#pages-source). Any other value, including a missing value, stops with `Unsupported GitHub Pages build type: unknown.`
 
 The script then computes the base path and writes step outputs. The action outputs are `mode`, `base-path`, `docs-path`, and `artifact-name`.
 
@@ -85,7 +85,7 @@ GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip
 
 A redirect with no location stops with `Artifact download redirected without a location.` A location that does not start with `https://` stops with `Artifact download redirected to a non-HTTPS URL.`
 
-The zip must contain `artifact.tar` at its top. The tar is extracted into the site directory after the unsafe-path check on [the existing-site page](../get-started/existing-site.md#artifact-rules).
+The ZIP must contain only `artifact.tar` at its top. The tar is extracted into the site directory after the path and file-type checks on [the existing-site page](../get-started/existing-site.md#artifact-rules).
 
 On success the log text is `Extracted the current Pages artifact.`
 
@@ -93,7 +93,7 @@ On success the log text is `Extracted the current Pages artifact.`
 
 `scripts/build-docs.sh` requires Linux, `docker`, a site directory, and a `source-dir` directory in `GITHUB_WORKSPACE`.
 
-It validates `source-dir`, `base-path`, and `mdd-version` again. The image reference is `wgtechlabs/mdd:` plus the tag. The default is `wgtechlabs/mdd:0.3.0`.
+It validates `source-dir`, `base-path`, and `mdd-version` again. The image reference is `wgtechlabs/mdd:` plus the tag. The default is `wgtechlabs/mdd:0.3.3`.
 
 The image entrypoint is `node /app/dist/container-server.js`. That process builds the mounted project and then starts the MDD server. This step replaces the entrypoint and runs `node /opt/mdd-build.mjs`, which calls `build()` and exits.
 
@@ -146,9 +146,9 @@ On success the log text is `Placed the docs into the Pages site.`
 
 ## Package and upload
 
-`scripts/package-site.sh` requires Linux and `tar`. It requires `index.html` at the site root. If that file is missing, it stops with `The Pages site has no index.html.`
+`scripts/package-site.sh` requires Linux and `python3`. It requires `index.html` at the site root. If that file is missing, it stops with `The Pages site has no index.html.`
 
-It writes `artifact.tar` under the work directory. The tar is created from the site directory with `--dereference`, `--hard-dereference`, `--exclude=.git`, and `--exclude=.github`.
+It writes `artifact.tar` under the work directory. The archive includes regular files and directories, excludes `.git` and `.github`, and refuses symlinks, hard links, and special files.
 
 On success the log text is `Packaged the Pages artifact.`
 
@@ -181,19 +181,20 @@ Validation errors for inputs are listed on [Inputs and outputs](./inputs-outputs
 | `build_type` is `legacy` | The three lines under [Pages source](../get-started/index.md#pages-source). |
 | `build_type` is missing or unsupported | `Unsupported GitHub Pages build type: unknown.` |
 | `GITHUB_OUTPUT` is unset | `GITHUB_OUTPUT is not set.` |
-| The mode is not `standalone` or `workflow` | `Unknown Pages mode: other.` |
+| The resolved mode is not `standalone` or `workflow` | `Unknown Pages mode: other.` |
+| The input mode is not `auto`, `standalone`, or `merge` | `mode must be auto, standalone, or merge.` |
 | `github-token` is empty during download | `github-token is required to download the Pages artifact.` |
 | `GITHUB_RUN_ID` or `GITHUB_REPOSITORY` is unset during download | `GITHUB_RUN_ID and GITHUB_REPOSITORY are required.` |
 | The artifact list is not HTTP 200 | `Cannot list workflow artifacts (HTTP 403). Grant this job actions: read.` |
 | The artifact list is invalid JSON | `The artifact list was not valid JSON.` |
 | The list reaches page 21 | `Stopped after 20 pages of workflow artifacts.` |
-| No current `github-pages` artifact | `No github-pages artifact exists in this workflow run.` and `Run actions/upload-pages-artifact before this action.` |
+| Existing site has no current `github-pages` artifact in `auto` or `merge` | `A Pages site exists but this run has no github-pages artifact.` or `mode=merge requires a github-pages artifact from an earlier step in this run.` |
 | The download redirects without a location | `Artifact download redirected without a location.` |
 | The redirect URL is not HTTPS | `Artifact download redirected to a non-HTTPS URL.` |
 | The download returns HTTP 401 or 403 | `Cannot download the Pages artifact (HTTP 401). Grant this job actions: read.` |
 | The download returns another error status | `Artifact download failed with HTTP 500.` |
-| The zip has no top-level `artifact.tar` | `The github-pages artifact has no artifact.tar. Run actions/upload-pages-artifact before this action.` |
-| A tar entry is unsafe | `Pages artifact contains an unsafe path: ../evil.txt` |
+| The ZIP has extra entries or no top-level `artifact.tar` | `The github-pages artifact must contain only artifact.tar.` |
+| A tar path, link, or special file is unsafe | `Pages artifact contains an unsafe path: ../evil.txt` or a link/special-file error |
 | `source-dir` is not a directory in the workspace | `source-dir mdd does not exist in the workspace.` and `An MDD folder needs contents/index.md. Checkout the repository before this action.` |
 | The MDD folder fails the image check | `MDD_DOCS_DIR=mdd is not an MDD folder: mdd/contents/index.md is missing. An MDD folder needs contents/index.md (or the index.md of paths.contents in its config.json). config.json is optional.` |
 | MDD prints diagnostics and returns no site | `MDD did not produce a site. Fix the documentation errors and run again.` |

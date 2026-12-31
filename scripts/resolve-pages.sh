@@ -13,16 +13,25 @@ owner="${repository%%/*}"
 repo_name="${repository#*/}"
 docs_path="$(trim "${INPUT_DOCS_PATH:-docs}")"
 source_dir="$(trim "${INPUT_SOURCE_DIR:-mdd}")"
-mdd_version="$(trim "${INPUT_MDD_VERSION:-0.3.0}")"
+mode_request="$(trim "${INPUT_MODE:-auto}")"
+mdd_version="$(trim "${INPUT_MDD_VERSION:-0.3.3}")"
 base_override="$(trim "${INPUT_BASE_PATH:-}")"
 
 validate_relative_path "$docs_path" "docs-path"
 validate_relative_path "$source_dir" "source-dir"
 validate_image_tag "$mdd_version"
+if [[ "$mode_request" != "auto" && "$mode_request" != "standalone" && "$mode_request" != "merge" ]]; then
+  log_error "mode must be auto, standalone, or merge."
+  exit 1
+fi
 
 body_file=""
 http_code=""
-if [[ -n "${PAGES_HTTP_STATUS:-}" && -n "${PAGES_BODY_FILE:-}" ]]; then
+if [[ "$mode_request" == "standalone" ]]; then
+  http_code="404"
+  body_file="$(mktemp)"
+  printf '%s\n' '{"message":"Standalone mode selected"}' > "$body_file"
+elif [[ -n "${PAGES_HTTP_STATUS:-}" && -n "${PAGES_BODY_FILE:-}" ]]; then
   http_code="$PAGES_HTTP_STATUS"
   body_file="$PAGES_BODY_FILE"
 else
@@ -43,13 +52,40 @@ else
 fi
 
 pages_from_response "$http_code" "$body_file" "$repository"
-if [[ "$PAGES_MODE" == "workflow" ]]; then
-  has_artifact="$(run_has_pages_artifact)"
-  if [[ "$has_artifact" != "true" ]]; then
-    log_info "No ${PAGES_ARTIFACT_NAME} artifact in this run. The docs will be the whole site."
-    PAGES_MODE="standalone"
-  fi
+pages_exists="true"
+if [[ "$http_code" == "404" ]]; then
+  pages_exists="false"
 fi
+
+case "$mode_request" in
+  standalone)
+    PAGES_MODE="standalone"
+    ;;
+  merge)
+    if [[ "$pages_exists" != "true" || "$PAGES_MODE" != "workflow" ]]; then
+      log_error "mode=merge requires an existing GitHub Actions Pages site."
+      exit 1
+    fi
+    if [[ "$(run_has_pages_artifact)" != "true" ]]; then
+      log_error "mode=merge requires a github-pages artifact from an earlier step in this run."
+      exit 1
+    fi
+    ;;
+  auto)
+    if [[ "$pages_exists" == "true" ]]; then
+      if [[ "$PAGES_MODE" != "workflow" ]]; then
+        log_error "mode=auto can only merge into a GitHub Actions Pages site."
+        exit 1
+      fi
+      if [[ "$(run_has_pages_artifact)" != "true" ]]; then
+        log_error "A Pages site exists but this run has no github-pages artifact. Set mode=standalone to replace the whole site, or upload the existing site artifact before this action."
+        exit 1
+      fi
+    else
+      PAGES_MODE="standalone"
+    fi
+    ;;
+esac
 base_path="$(compute_base_path "$PAGES_MODE" "$base_override" "$docs_path" "$owner" "$repo_name" "$PAGES_CNAME")"
 placement="$docs_path"
 if [[ "$PAGES_MODE" == "standalone" ]]; then
