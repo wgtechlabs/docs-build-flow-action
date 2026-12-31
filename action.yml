@@ -7,6 +7,10 @@ branding:
   color: purple
 
 inputs:
+  mode:
+    description: auto merges into a same-run Pages artifact and otherwise uses standalone only when no Pages site exists; standalone replaces the whole site; merge requires an existing same-run Pages artifact
+    required: false
+    default: auto
   github-token:
     description: Token used to read Pages settings and the current run artifact
     required: false
@@ -26,7 +30,7 @@ inputs:
   mdd-version:
     description: Pinned wgtechlabs/mdd image tag
     required: false
-    default: "0.3.0"
+    default: "0.3.3"
 
 outputs:
   mode:
@@ -50,6 +54,7 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUT_MODE: ${{ inputs.mode }}
         INPUT_BASE_PATH: ${{ inputs.base-path }}
         INPUT_DOCS_PATH: ${{ inputs.docs-path }}
         INPUT_SOURCE_DIR: ${{ inputs.source-dir }}

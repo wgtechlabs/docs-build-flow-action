@@ -21,6 +21,12 @@ for test_file in "${tests[@]}"; do
   echo
 done
 
+echo "=== test_archive.py ==="
+if ! python3 "${root}/tests/test_archive.py"; then
+  failed=1
+fi
+echo
+
 if [[ "$failed" -ne 0 ]]; then
   echo "Tests failed." >&2
   exit 1

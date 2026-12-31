@@ -162,7 +162,7 @@ compute_base_path() {
 # Prints true when this workflow run has a Pages artifact, otherwise false.
 # PAGES_ARTIFACT_PRESENT overrides the API check.
 run_has_pages_artifact() {
-  local api body code count
+  local api body code count page
 
   if [[ -n "${PAGES_ARTIFACT_PRESENT:-}" ]]; then
     [[ "$PAGES_ARTIFACT_PRESENT" == "true" ]] && echo true || echo false
@@ -174,22 +174,37 @@ run_has_pages_artifact() {
   fi
   require_cmd curl
   api="${GITHUB_API_URL:-https://api.github.com}"
-  body="$(mktemp)"
-  code="$(
-    curl -sS -o "$body" -w '%{http_code}' \
-      -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-      -H "Accept: application/vnd.github+json" \
-      -H "X-GitHub-Api-Version: 2022-11-28" \
-      "${api}/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${PAGES_ARTIFACT_NAME}"
-  )"
-  if [[ "$code" != "200" ]] || ! jq empty "$body" >/dev/null 2>&1; then
+  page=1
+  while [[ "$page" -le 20 ]]; do
+    body="$(mktemp)"
+    code="$(
+      curl -sS -o "$body" -w '%{http_code}' \
+        -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+        -H "Accept: application/vnd.github+json" \
+        -H "X-GitHub-Api-Version: 2022-11-28" \
+        "${api}/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${PAGES_ARTIFACT_NAME}&per_page=100&page=${page}"
+    )"
+    if [[ "$code" != "200" ]] || ! jq empty "$body" >/dev/null 2>&1; then
+      rm -f "$body"
+      log_error "Cannot list workflow artifacts (HTTP ${code}). Grant this job actions: read."
+      return 1
+    fi
+    count="$(jq '[.artifacts[]? | select(.expired == false)] | length' "$body")"
+    if [[ "$count" -gt 0 ]]; then
+      rm -f "$body"
+      echo true
+      return 0
+    fi
+    count="$(jq '.artifacts | length' "$body")"
     rm -f "$body"
-    log_error "Cannot list workflow artifacts (HTTP ${code}). Grant this job actions: read."
-    return 1
-  fi
-  count="$(jq '[.artifacts[]? | select(.expired == false)] | length' "$body")"
-  rm -f "$body"
-  [[ "$count" -gt 0 ]] && echo true || echo false
+    if [[ "$count" -lt 100 ]]; then
+      echo false
+      return 0
+    fi
+    page=$((page + 1))
+  done
+  log_error "Stopped after 20 pages of workflow artifacts."
+  return 1
 }
 
 # Sets PAGES_MODE and PAGES_CNAME. Returns 1 for legacy and request failures.
@@ -243,47 +258,11 @@ pages_from_response() {
   esac
 }
 
-reject_unsafe_tar() {
-  local archive="$1"
-  local entry
-
-  require_cmd tar || return 1
-  while IFS= read -r entry; do
-    entry="${entry#./}"
-    entry="${entry%/}"
-    if [[ -z "$entry" ]]; then
-      continue
-    fi
-    if [[ "$entry" == /* || "$entry" == ".." || "$entry" == ../* || "$entry" == */.. || "$entry" == */../* || "$entry" == *\\* ]]; then
-      log_error "Pages artifact contains an unsafe path: ${entry}"
-      return 1
-    fi
-  done < <(tar -tf "$archive")
-}
-
 extract_pages_zip() {
   local zip="$1"
   local site="$2"
-  local work
-  local archive
-
-  require_cmd unzip || return 1
-  require_cmd tar || return 1
-  work="$(mktemp -d)"
-  unzip -q "$zip" -d "$work"
-  if [[ ! -f "${work}/artifact.tar" ]]; then
-    rm -rf "$work"
-    log_error "The github-pages artifact has no artifact.tar. Run actions/upload-pages-artifact before this action."
-    return 1
-  fi
-  archive="${work}/artifact.tar"
-  if ! reject_unsafe_tar "$archive"; then
-    rm -rf "$work"
-    return 1
-  fi
-  mkdir -p "$site"
-  tar -xf "$archive" -C "$site"
-  rm -rf "$work"
+  require_cmd python3 || return 1
+  python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/archive-pages.py" extract "$zip" "$site"
 }
 
 place_docs() {
@@ -311,6 +290,17 @@ place_docs() {
   fi
 
   dest="${site}/${docs_path}"
+  local parent="$site"
+  local segment
+  local -a path_parts=()
+  IFS='/' read -ra path_parts <<< "$docs_path"
+  for segment in "${path_parts[@]}"; do
+    parent="${parent}/${segment}"
+    if [[ -L "$parent" ]]; then
+      log_error "Refusing to write through the symlink at ${segment}."
+      return 1
+    fi
+  done
   if [[ -L "$dest" ]]; then
     log_error "Refusing to replace the symlink at ${docs_path}."
     return 1
@@ -328,21 +318,8 @@ package_site_tar() {
   local site="$1"
   local archive="$2"
 
-  require_cmd tar || return 1
-  if [[ ! -f "${site}/index.html" ]]; then
-    log_error "The Pages site has no index.html."
-    return 1
-  fi
-  mkdir -p "$(dirname "$archive")"
-  rm -f "$archive"
-  tar \
-    --dereference \
-    --hard-dereference \
-    --directory "$site" \
-    -cf "$archive" \
-    --exclude=.git \
-    --exclude=.github \
-    .
+  require_cmd python3 || return 1
+  python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/archive-pages.py" package "$site" "$archive"
 }
 
 set_output() {
