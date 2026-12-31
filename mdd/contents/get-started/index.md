@@ -7,7 +7,7 @@ order: 1
 
 Use `wgtechlabs/docs-build-flow-action@v0`.
 
-The latest release is [v0.1.0](https://github.com/wgtechlabs/docs-build-flow-action/releases/tag/v0.1.0). The `v0` tag points at the same commit as `v0.1.0`.
+Use `wgtechlabs/docs-build-flow-action@v0` to follow the latest v0 release.
 
 The release workflow in `.github/workflows/release.yml` sets `update-major-tag: true` on `wgtechlabs/release-build-flow-action@v1`.
 
@@ -29,7 +29,7 @@ Required command not found: docker
 
 The example workflows set `runs-on: ubuntu-latest`. The action checks `uname -s`.
 
-The image is `wgtechlabs/mdd:` plus the `mdd-version` input. The default image is `wgtechlabs/mdd:0.3.0`.
+The image is `wgtechlabs/mdd:` plus the `mdd-version` input. The default image is `wgtechlabs/mdd:0.3.3`.
 
 ## Checkout
 
@@ -89,17 +89,14 @@ The example workflows set these permissions:
 ```yaml
 permissions:
   contents: read
-  pages: read
-  actions: write
-  id-token: write
 ```
 
 | Permission | Where it is used |
 | --- | --- |
 | `contents: read` | The checkout step in the examples. |
-| `pages: read` | The Pages request. HTTP 401 and HTTP 403 stop with `Cannot read GitHub Pages (HTTP 401). Grant this job pages: read.` The status in the text is `401` or `403`. |
-| `actions: write` | The example grant on the job that uploads `github-pages`. List and download errors ask for `actions: read`. The statuses are on [How it works](../usage/index.md#errors). |
-| `id-token: write` | The example grant on the job that also runs `actions/deploy-pages`. The scripts read `github-token` only. |
+| `pages: read` | Pages API access for `auto` or `merge` in the build job. Explicit `standalone` skips the Pages API. |
+| `actions: write` | List, download, and upload the `github-pages` artifact in the build job. |
+| `pages: write`, `id-token: write` | Deployment permissions for the separate deploy job. |
 
 `github-token` defaults to `${{ github.token }}`. The scripts send it as `Authorization: Bearer` with `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`.
 
@@ -123,8 +120,7 @@ If a required command is missing, the text is `Required command not found:` foll
 | --- | --- |
 | `jq` | `scripts/resolve-pages.sh`. Also `scripts/prepare-site.sh` when it lists artifacts. |
 | `curl` | `scripts/resolve-pages.sh` when it calls the API. `scripts/prepare-site.sh` when it downloads an artifact. |
-| `unzip` | `scripts/prepare-site.sh` when it opens the artifact zip. |
-| `tar` | `scripts/prepare-site.sh` when it reads `artifact.tar`. `scripts/package-site.sh` when it writes the new archive. |
+| `python3` | `scripts/archive-pages.py` safely reads and writes the Pages archive. |
 | `docker` | `scripts/build-docs.sh`. |
 
 ## Pages source
@@ -147,7 +143,9 @@ Then run this action after actions/upload-pages-artifact and before actions/depl
 
 A missing `build_type` prints `Unsupported GitHub Pages build type: unknown.` Any other value is printed in that same sentence.
 
-HTTP 404 is standalone mode. It is not an error. [Publish the docs as the whole site](./standalone.md) when that is the result you want.
+HTTP 404 in `auto` is standalone mode. For an existing site, `auto` requires
+the same-run Pages artifact. Use `mode: standalone` to explicitly replace the
+whole site or `mode: merge` to require the existing site artifact.
 
 HTTP 200 with `build_type` `workflow` is [an existing site](./existing-site.md).
 

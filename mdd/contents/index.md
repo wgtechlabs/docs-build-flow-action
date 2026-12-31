@@ -8,16 +8,19 @@ Docs Build Flow Action builds an [MDD](https://github.com/wgtechlabs/mdd) folder
 
 This action's last step is `actions/upload-artifact@v7.0.2`. The example workflows publish that artifact with `actions/deploy-pages` in a later step.
 
-The current release is [v0.1.0](https://github.com/wgtechlabs/docs-build-flow-action/releases/tag/v0.1.0). The examples pin `wgtechlabs/docs-build-flow-action@v0`. The `v0` tag currently points at the same commit as `v0.1.0`.
+The examples use `wgtechlabs/docs-build-flow-action@v0`, which tracks the latest v0 release.
 
 ## Modes
 
-The action calls `GET /repos/{owner}/{repo}/pages`. That response, and whether this run has a `github-pages` artifact, select the mode. No input overrides it.
+The `mode` input selects `auto`, `standalone`, or `merge`. `auto` reads
+`GET /repos/{owner}/{repo}/pages`: it uses standalone when no Pages site
+exists, merges an existing site when this run has a `github-pages` artifact,
+and fails if that artifact is missing.
 
 | Pages API result | Mode | What the action does |
 | --- | --- | --- |
 | HTTP 404 | `standalone` | The built docs become the whole site. |
-| HTTP 200, `build_type` is `workflow`, and no `github-pages` artifact in this run | `standalone` | The built docs become the whole site. |
+| HTTP 200, `build_type` is `workflow`, and no `github-pages` artifact in this run | `auto` fails | Choose `standalone` only to intentionally replace the whole site. |
 | HTTP 200, `build_type` is `workflow`, and a `github-pages` artifact in this run | `workflow` | The action merges the docs into the `github-pages` artifact from the same run. |
 | HTTP 200 and `build_type` is `legacy` | The action stops | The log tells you to set the Pages source to GitHub Actions. |
 | Another HTTP status, or another `build_type` | The action stops | The log includes the status or the build type. |

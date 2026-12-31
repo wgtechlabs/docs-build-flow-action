@@ -5,20 +5,24 @@ order: 3
 ---
 # Add docs to an existing site
 
-Workflow mode copies the MDD build into one directory of a site that already exists.
+Merge mode copies the MDD build into one directory of an existing Pages site.
 
 The rest of that site stays in place. The action deletes the docs directory and copies the new files into it.
 
 ## When this mode runs
 
-`scripts/resolve-pages.sh` selects workflow mode when both of these are true:
+`mode: merge` requires all of these:
 
 - `GET /repos/{owner}/{repo}/pages` returns HTTP 200.
 - The JSON `build_type` is `workflow`.
+- A `github-pages` artifact from this workflow run exists.
 
 The `docs-path` output is the docs path. The default is `docs`.
 
-HTTP 404 uses [standalone mode](./standalone.md) instead. `build_type` `legacy` stops the action. The three log lines are on [Requirements](./index.md).
+`mode: auto` performs this merge when the site and artifact are present. If a
+site exists but the artifact is missing, it fails. Choose `mode: standalone`
+only when docs should replace the whole site. HTTP 404 in `auto` builds a
+standalone site. A `legacy` Pages build stops the action.
 
 ## Workflow
 
@@ -37,35 +41,39 @@ on:
 
 permissions:
   contents: read
-  pages: read
-  actions: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: ./site
+      - uses: wgtechlabs/docs-build-flow-action@v0
+        with:
+          mode: merge
+          source-dir: mdd
+          docs-path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-
-      - name: Upload site
-        uses: actions/upload-pages-artifact@v5.0.0
-        with:
-          path: ./site
-
-      - name: Build docs into the site
-        uses: wgtechlabs/docs-build-flow-action@v0
-        with:
-          source-dir: mdd
-          docs-path: docs
-
       - name: Deploy Pages
         id: deploy
         uses: actions/deploy-pages@v5.0.1
@@ -87,26 +95,29 @@ It requests 100 artifacts per page. If it reaches page 21, it stops with this te
 Stopped after 20 pages of workflow artifacts.
 ```
 
-If none match, it stops with both of these lines:
+If none match, it stops before modifying the artifact:
 
 ```text
-No github-pages artifact exists in this workflow run.
-Run actions/upload-pages-artifact before this action.
+A Pages site exists but this run has no github-pages artifact.
+Set mode=standalone only to replace the whole site, or upload the existing site artifact before this action.
 ```
 
-The zip is opened with `unzip`. If `artifact.tar` is missing, the action stops with this text:
+The ZIP must contain only a top-level `artifact.tar`. If it has another entry
+or the required entry is missing, it stops with this text:
 
 ```text
-The github-pages artifact has no artifact.tar. Run actions/upload-pages-artifact before this action.
+The github-pages artifact must contain only artifact.tar.
 ```
 
-Before it extracts the tar, it rejects an unsafe entry. An unsafe entry is absolute, contains `\`, or steps upward with `..`. The action stops with this text:
+Before extraction, the action rejects unsafe paths, symlinks, hard links,
+special files, duplicate names, and file/directory path conflicts. It writes
+only regular files and directories. An unsafe path stops with this text:
 
 ```text
 Pages artifact contains an unsafe path: ../evil.txt
 ```
 
-The path in the text is the archive entry. The tar is not extracted. The temporary directory is removed.
+The path in the text is the archive entry. The tar is not extracted.
 
 A download that returns HTTP 401 or HTTP 403 stops with this text:
 
@@ -136,7 +147,8 @@ The path in those two errors is the `docs-path` value. `docs/api` is a valid doc
 
 The action removes `.mdd-output.json` from the MDD output before the copy. `mdd-build.json` is copied with the docs.
 
-The new archive omits `.git` and `.github`. It stores the files that symlinks point at. `scripts/package-site.sh` uses `tar --dereference --hard-dereference` with those two excludes.
+The new archive omits `.git` and `.github`. Site symlinks, hard links, and
+special files cause packaging to fail; links are never dereferenced.
 
 ## Base path
 

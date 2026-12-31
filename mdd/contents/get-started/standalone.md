@@ -5,26 +5,21 @@ order: 2
 ---
 # Publish docs as the whole site
 
-Standalone mode publishes the MDD build as the whole Pages site.
+`mode: standalone` publishes the MDD build as the whole Pages site. This is an
+explicit choice to replace the site's root contents.
 
 The built files are copied to the site root. `docs-path` is still validated, and the `docs-path` output is an empty string.
 
 ## When this mode runs
 
-`scripts/resolve-pages.sh` selects standalone mode in two cases:
+`mode: auto` selects standalone mode only when:
 
 - `GET /repos/{owner}/{repo}/pages` returns HTTP 404.
-- The Pages source is GitHub Actions, and no earlier step in this run uploaded a `github-pages` artifact. The log shows `No github-pages artifact in this run. The docs will be the whole site.`
 
-`actions/deploy-pages` needs the Pages source set to GitHub Actions, so a deployed standalone site uses the second case. The job needs `actions: read` for the artifact check. The custom domain from `cname` still applies to the base path.
-
-> [!IMPORTANT]
-> The Pages response selects the mode. A later run that returns HTTP 200 with `build_type` `workflow` uses workflow mode.
-> Workflow mode requires a `github-pages` artifact that already exists in that run.
-> The workflow on this page does not upload one.
-> That run stops with `No github-pages artifact exists in this workflow run.`
-
-For a repository that already has a GitHub Actions Pages site, use [an existing site](./existing-site.md).
+If a Pages site already exists, `auto` requires a `github-pages` artifact from
+this run and merges docs into it. Set `mode: standalone` to intentionally
+replace that site's root with docs. For a site that should retain its root
+content, use [an existing site](./existing-site.md).
 
 ## Base path
 
@@ -44,7 +39,10 @@ When the names match, the base path is `/`. When they differ, the base path is `
 
 `docs-path` is not added in standalone mode. With input `guides` and an empty `base-path`, repository `wgtechlabs/docs-build-flow-action` still gets `/docs-build-flow-action/`, and the `docs-path` output is empty.
 
-A set `base-path` replaces this rule. The action adds a leading `/` and a trailing `/` when they are missing. See [Inputs and outputs](../usage/inputs-outputs.md).
+A set `base-path` replaces this rule. Explicit standalone skips the Pages API,
+so set `base-path: /` for a custom domain on a project repository. The action
+adds a leading `/` and a trailing `/` when they are missing. See [Inputs and
+outputs](../usage/inputs-outputs.md).
 
 ## Workflow
 
@@ -59,29 +57,34 @@ on:
 
 permissions:
   contents: read
-  pages: read
-  actions: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: wgtechlabs/docs-build-flow-action@v0
+        with:
+          mode: standalone
+          source-dir: mdd
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-
-      - name: Build docs
-        uses: wgtechlabs/docs-build-flow-action@v0
-        with:
-          source-dir: mdd
-
       - name: Deploy Pages
         id: deploy
         uses: actions/deploy-pages@v5.0.1
@@ -93,7 +96,8 @@ The example runs on a push to `main`. Change `branches` when you deploy a differ
 
 The job environment is `github-pages`. Its URL is `steps.deploy.outputs.page_url` from `actions/deploy-pages`. That output belongs to the deploy step, not to this action.
 
-`actions/deploy-pages@v5.0.1` is the step that publishes the artifact.
+`actions/deploy-pages@v5.0.1` is the step that publishes the artifact. Set the
+repository's Pages source to **GitHub Actions** before its first deployment.
 
 ## What gets published
 
