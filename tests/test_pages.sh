@@ -84,7 +84,7 @@ run_resolve() {
   local base_path="${4-}"
   local docs_path="${5:-docs}"
   local source_dir="${6:-mdd}"
-  local version="${7:-0.3.3}"
+  local version="${7:-0.4.0}"
   local artifact="${8:-true}"
   local mode="${9:-auto}"
   local body output
@@ -148,22 +148,22 @@ expect_eq "workflow mode is selected" "$(output_value "$result" mode)" "workflow
 expect_eq "project docs base path includes docs-path" "$(output_value "$result" base-path)" "/docs-build-flow-action/docs/"
 expect_eq "workflow keeps docs-path" "$(output_value "$result" docs-path)" "docs"
 
-run_resolve 200 '{"build_type":"workflow","cname":null}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.3.3 false standalone > "$result"
+run_resolve 200 '{"build_type":"workflow","cname":null}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.4.0 false standalone > "$result"
 expect_eq "explicit standalone works with an existing Pages site" "$(output_value "$result" mode)" "standalone"
 expect_eq "standalone with Pages uses /<repo>/" "$(output_value "$result" base-path)" "/docs-build-flow-action/"
 expect_eq "standalone with Pages does not nest docs" "$(output_value "$result" docs-path)" ""
-run_resolve 403 '{"message":"Resource not accessible"}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.3.3 false standalone > "$result"
+run_resolve 403 '{"message":"Resource not accessible"}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.4.0 false standalone > "$result"
 expect_eq "explicit standalone does not depend on Pages API access" "$(sed -n '1p' "$result")" "0"
 expect_eq "standalone uses explicit base path for a custom domain" "$(output_value "$result" base-path)" "/docs-build-flow-action/"
 
 expect_resolve_failure "auto refuses to replace an existing site without an artifact" \
-  200 '{"build_type":"workflow","cname":null}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.3.3 false
+  200 '{"build_type":"workflow","cname":null}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.4.0 false
 expect_resolve_failure "merge requires a current Pages artifact" \
-  200 '{"build_type":"workflow","cname":null}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.3.3 false merge
+  200 '{"build_type":"workflow","cname":null}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.4.0 false merge
 expect_resolve_failure "merge requires Pages to exist" \
-  404 '{"message":"Not Found"}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.3.3 false merge
+  404 '{"message":"Not Found"}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.4.0 false merge
 expect_resolve_failure "invalid mode is rejected" \
-  404 '{"message":"Not Found"}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.3.3 true replace
+  404 '{"message":"Not Found"}' "wgtechlabs/docs-build-flow-action" "" docs mdd 0.4.0 true replace
 
 run_resolve 200 '{"build_type":"workflow","cname":"docs.example.com"}' "wgtechlabs/docs-build-flow-action" > "$result"
 expect_eq "custom domain base path omits the repo" "$(output_value "$result" base-path)" "/docs/"
@@ -185,7 +185,7 @@ PAGES_HTTP_STATUS=200 \
   INPUT_BASE_PATH="" \
   INPUT_DOCS_PATH="docs" \
   INPUT_SOURCE_DIR="mdd" \
-  INPUT_MDD_VERSION="0.3.3" \
+  INPUT_MDD_VERSION="0.4.0" \
   INPUT_MODE="auto" \
   bash "${ROOT}/scripts/resolve-pages.sh" >"$legacy_log" 2>&1
 legacy_code=$?
@@ -203,7 +203,7 @@ expect_failure "invalid Pages JSON fails" \
   env PAGES_HTTP_STATUS=200 PAGES_BODY_FILE="$invalid_body" \
     GITHUB_REPOSITORY="wgtechlabs/docs-build-flow-action" \
     GITHUB_OUTPUT="$(mktemp)" \
-    INPUT_DOCS_PATH=docs INPUT_SOURCE_DIR=mdd INPUT_MDD_VERSION=0.3.3 INPUT_BASE_PATH= INPUT_MODE=auto \
+    INPUT_DOCS_PATH=docs INPUT_SOURCE_DIR=mdd INPUT_MDD_VERSION=0.4.0 INPUT_BASE_PATH= INPUT_MODE=auto \
     bash "${ROOT}/scripts/resolve-pages.sh"
 
 forbidden_body="$(mktemp)"
@@ -212,25 +212,25 @@ expect_failure "Pages permission failure is an error" \
   env PAGES_HTTP_STATUS=403 PAGES_BODY_FILE="$forbidden_body" \
     GITHUB_REPOSITORY="wgtechlabs/docs-build-flow-action" \
     GITHUB_OUTPUT="$(mktemp)" \
-    INPUT_DOCS_PATH=docs INPUT_SOURCE_DIR=mdd INPUT_MDD_VERSION=0.3.3 INPUT_BASE_PATH= INPUT_MODE=auto \
+    INPUT_DOCS_PATH=docs INPUT_SOURCE_DIR=mdd INPUT_MDD_VERSION=0.4.0 INPUT_BASE_PATH= INPUT_MODE=auto \
     bash "${ROOT}/scripts/resolve-pages.sh"
 
 expect_failure "parent docs-path is rejected" \
   env PAGES_HTTP_STATUS=404 PAGES_BODY_FILE="$invalid_body" \
     GITHUB_REPOSITORY="wgtechlabs/docs-build-flow-action" \
     GITHUB_OUTPUT="$(mktemp)" \
-    INPUT_DOCS_PATH=../docs INPUT_SOURCE_DIR=mdd INPUT_MDD_VERSION=0.3.3 INPUT_BASE_PATH= INPUT_MODE=auto \
+    INPUT_DOCS_PATH=../docs INPUT_SOURCE_DIR=mdd INPUT_MDD_VERSION=0.4.0 INPUT_BASE_PATH= INPUT_MODE=auto \
     bash "${ROOT}/scripts/resolve-pages.sh"
 
 expect_failure "image tag cannot change the registry" \
   env PAGES_HTTP_STATUS=404 PAGES_BODY_FILE="$invalid_body" \
     GITHUB_REPOSITORY="wgtechlabs/docs-build-flow-action" \
     GITHUB_OUTPUT="$(mktemp)" \
-    INPUT_DOCS_PATH=docs INPUT_SOURCE_DIR=mdd INPUT_MDD_VERSION='0.3.3/evil' INPUT_BASE_PATH= INPUT_MODE=auto \
+    INPUT_DOCS_PATH=docs INPUT_SOURCE_DIR=mdd INPUT_MDD_VERSION='0.4.0/evil' INPUT_BASE_PATH= INPUT_MODE=auto \
     bash "${ROOT}/scripts/resolve-pages.sh"
 
-expect_success "pinned image tag is valid" image_ref 0.3.3
-expect_eq "image reference stays on wgtechlabs/mdd" "$(image_ref 0.3.3)" "wgtechlabs/mdd:0.3.3"
+expect_success "pinned image tag is valid" image_ref 0.4.0
+expect_eq "image reference stays on wgtechlabs/mdd" "$(image_ref 0.4.0)" "wgtechlabs/mdd:0.4.0"
 
 temp_root="$(mktemp -d)"
 site="${temp_root}/site"
@@ -350,14 +350,14 @@ build_output="$(mktemp)"
 expect_success "build step merges fake MDD output" \
   env PATH="${fake_bin}:${PATH}" DOCKER_LOG="$docker_log" \
     PAGES_MODE=workflow BASE_PATH=/docs-build-flow-action/docs/ \
-    SOURCE_DIR=mdd MDD_VERSION=0.3.3 SITE_DIR="$site_dir" DOCS_PATH=docs \
+    SOURCE_DIR=mdd MDD_VERSION=0.4.0 SITE_DIR="$site_dir" DOCS_PATH=docs \
     GITHUB_WORKSPACE="$workspace" GITHUB_SHA=0123456789abcdef0123456789abcdef01234567 \
     RUNNER_TEMP="$(mktemp -d)" GITHUB_OUTPUT="$build_output" \
     bash "${ROOT}/scripts/build-docs.sh"
 expect_file "existing site page stays at /" "${site_dir}/index.html" "home"
 expect_file "built docs land in docs/" "${site_dir}/docs/index.html" "built"
 test_count=$((test_count + 1))
-if grep -q "wgtechlabs/mdd:0.3.3" "$docker_log" && grep -q "/opt/mdd-build.mjs" "$docker_log"; then
+if grep -q "wgtechlabs/mdd:0.4.0" "$docker_log" && grep -q "/opt/mdd-build.mjs" "$docker_log"; then
   pass "build invokes the pinned image entry"
 else
   fail "build invokes the pinned image entry"
