@@ -30,7 +30,7 @@ inputs:
   mdd-version:
     description: Pinned wgtechlabs/mdd image tag
     required: false
-    default: "0.3.3"
+    default: "0.4.0"
 
 outputs:
   mode:

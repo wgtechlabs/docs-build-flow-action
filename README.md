@@ -26,7 +26,8 @@ Use it when the docs sit inside a site that already exists.
 ## ✨ Features
 
 - Detects a missing Pages site, a GitHub Actions site, and a legacy site.
-- Builds the pinned `wgtechlabs/mdd:0.3.3` image into static HTML.
+- Builds the pinned `wgtechlabs/mdd:0.4.0` image into static HTML.
+- Keeps Mermaid rendering local in the exported docs, with Markdown source preserved for agents.
 - Merges the docs into an existing Pages artifact and keeps the site root.
 - Fails closed if an existing site cannot be merged safely.
 - Replaces the `github-pages` artifact from the same run.
@@ -197,7 +198,7 @@ The action calls `GET /repos/{owner}/{repo}/pages`.
 MDD has no static-export command.
 The `wgtechlabs/mdd` image runs `build()`, then starts a server.
 This action calls `build()` and keeps the files.
-The default image tag is `0.3.3`.
+The default image tag is `0.4.0`.
 
 ### Examples
 
@@ -221,7 +222,7 @@ The default image tag is `0.3.3`.
 | `base-path` | Public docs prefix. Empty uses `/<repo>/<docs-path>/`, or `/<docs-path>/` on a custom domain or an `<owner>.github.io` repository. Standalone mode uses the site root. | No | `""` |
 | `docs-path` | Directory inside an existing Pages site that receives the docs | No | `docs` |
 | `source-dir` | MDD folder in the repository | No | `mdd` |
-| `mdd-version` | Pinned `wgtechlabs/mdd` image tag | No | `0.3.3` |
+| `mdd-version` | Pinned `wgtechlabs/mdd` image tag | No | `0.4.0` |
 
 Leave `base-path` empty to let the action choose the prefix.
 A project site starts at `/<repo>/`.

@@ -14,7 +14,7 @@ repo_name="${repository#*/}"
 docs_path="$(trim "${INPUT_DOCS_PATH:-docs}")"
 source_dir="$(trim "${INPUT_SOURCE_DIR:-mdd}")"
 mode_request="$(trim "${INPUT_MODE:-auto}")"
-mdd_version="$(trim "${INPUT_MDD_VERSION:-0.3.3}")"
+mdd_version="$(trim "${INPUT_MDD_VERSION:-0.4.0}")"
 base_override="$(trim "${INPUT_BASE_PATH:-}")"
 
 validate_relative_path "$docs_path" "docs-path"
